@@ -1,8 +1,8 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { router } from "expo-router";
 import { Provider } from "react-redux";
-import { closetMockItems } from "@/dev/previews";
-import type { Item, MeResponse } from "@/services/api/types";
+import { closetMockItems, mockIdeas } from "@/dev/previews";
+import type { IdeasResponse, Item, MeResponse } from "@/services/api/types";
 import { makeStore, type AppStore } from "@/store";
 import { api } from "@/store/api";
 import { sessionReady } from "@/store/sessionSlice";
@@ -14,6 +14,7 @@ const json = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.
 
 let store: AppStore | null = null;
 let items: Item[] = closetMockItems;
+let ideas: () => Promise<Response> = () => json({}, 500);
 let me: MeResponse = { userId: "u1", isPro: false, freeLeftToday: 3, itemCount: closetMockItems.length, itemLimit: 50 };
 
 const tileIds = () => within(screen.getByTestId("closet-grid")).getAllByRole("button").map((b) => b.props.testID as string);
@@ -37,6 +38,7 @@ describe("ClosetScreen", () => {
       const url = String(input instanceof Request ? input.url : input);
       if (url.endsWith("/items")) return json(items);
       if (url.endsWith("/me")) return json(me);
+      if (url.endsWith("/outfits/ideas")) return ideas();
       return json({}, 404);
     }) as unknown as typeof fetch;
   });
@@ -95,6 +97,43 @@ describe("ClosetScreen", () => {
     await renderCloset();
     await fireEvent.press(screen.getByTestId("item-i6"));
     expect(screen.getByText("Remove from closet")).toBeTruthy();
+  });
+
+  describe("Style this", () => {
+    const result: IdeasResponse = { date: "2026-12-28", occasion: "work", vibe: "relaxed", formality: 3, isPro: false, ideas: mockIdeas, locked: [], lockedCount: 0, freeVisible: 3, proMax: 12, closetTooSmall: false, missing: [] };
+    beforeEach(() => (router.push as jest.Mock).mockClear());
+
+    it("asks for ideas around the item, closes the sheet and opens the ideas", async () => {
+      ideas = () => json(result);
+      await renderCloset();
+      await fireEvent.press(screen.getByTestId("item-i6"));
+      await fireEvent.press(screen.getByTestId("tag-style"));
+      await waitFor(() => expect(router.push).toHaveBeenCalledWith("/ideas"));
+      expect(screen.queryByTestId("tag-style")).toBeNull();
+      expect(store!.getState().ideas.brief).toMatchObject({ anchorItemId: "i6", occasion: "work", vibe: "relaxed", formality: 3 });
+      expect(store!.getState().ideas.result?.ideas).toHaveLength(mockIdeas.length);
+    });
+
+    it("keeps the sheet open with an error when the ideas fail", async () => {
+      ideas = () => json({}, 500);
+      await renderCloset();
+      await fireEvent.press(screen.getByTestId("item-i6"));
+      await fireEvent.press(screen.getByTestId("tag-style"));
+      await waitFor(() => expect(screen.getByText("Could not build ideas. Try again.")).toBeTruthy());
+      expect(router.push).not.toHaveBeenCalled();
+    });
+
+    it.each(["tag-close", "tag-archive", "tag-save"])("%s while ideas load does not open them", async (button) => {
+      let answer: (r: Response) => void = () => undefined;
+      ideas = () => new Promise((resolve) => (answer = resolve));
+      await renderCloset();
+      await fireEvent.press(screen.getByTestId("item-i6"));
+      await fireEvent.press(screen.getByTestId("tag-style"));
+      await fireEvent.press(screen.getByTestId(button));
+      await act(async () => answer(await json(result)));
+      expect(router.push).not.toHaveBeenCalled();
+      expect(store!.getState().ideas.brief).toBeNull();
+    });
   });
 
   it("shows Unlimited for Pro", async () => {

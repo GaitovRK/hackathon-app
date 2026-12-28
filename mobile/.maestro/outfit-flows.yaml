@@ -1,6 +1,6 @@
 # Outfit flows (#9): Home → Generate (quick questions) → Ideas grid (like 2, save) → Outfit detail (worn) → Dress me (pin, shuffle, save).
 # Needs an onboarded user, the dev build and a running server (not run by agents).
-appId: com.gaitov.hackathonapp
+appId: com.gaitovrk.flick
 ---
 - launchApp
 - extendedWaitUntil:
@@ -68,3 +68,23 @@ appId: com.gaitov.hackathonapp
     id: "dressme-save"
 - assertVisible:
     text: "Saved ✓"
+# Style this: Closet → tap a garment → outfits built around it.
+- tapOn:
+    id: "flow-back"
+- tapOn:
+    id: "tab-closet"
+- extendedWaitUntil:
+    visible:
+      id: "closet-grid"
+    timeout: 10000
+- tapOn:
+    index: 0
+    id: "item-.*"
+- tapOn:
+    id: "tag-style"
+- extendedWaitUntil:
+    visible:
+      id: "ideas-anchor"
+    timeout: 15000
+- assertVisible:
+    text: "Built around this.*"

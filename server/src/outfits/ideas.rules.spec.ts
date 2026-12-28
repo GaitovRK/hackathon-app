@@ -98,6 +98,15 @@ describe('splitIdeas', () => {
   });
 });
 
+describe('ideasBodySchema anchorItemId', () => {
+  const brief = { occasion: 'work', vibe: 'sharp', formality: 4 };
+  it('is optional and must be a uuid', () => {
+    expect(ideasBodySchema.safeParse(brief).success).toBe(true);
+    expect(ideasBodySchema.safeParse({ ...brief, anchorItemId: '11111111-1111-4111-8111-111111111111' }).success).toBe(true);
+    expect(ideasBodySchema.safeParse({ ...brief, anchorItemId: 'navy-knit' }).success).toBe(false);
+  });
+});
+
 describe('saveManySchema', () => {
   const uuid = '11111111-1111-4111-8111-111111111111';
   it('needs 1-12 ideas with 2-6 item uuids each', () => {

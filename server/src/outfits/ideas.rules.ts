@@ -18,6 +18,8 @@ export const ideasBodySchema = z.object({
   formality: z.number().int().min(1).max(5),
   /** The user's local calendar day (YYYY-MM-DD), for the season and wear history; defaults to today in UTC. */
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  /** "Style this": every idea contains this closet item. */
+  anchorItemId: z.string().uuid().optional(),
 });
 export type IdeasBody = z.infer<typeof ideasBodySchema>;
 

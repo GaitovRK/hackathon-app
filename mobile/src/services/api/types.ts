@@ -134,7 +134,7 @@ export type Vibe = "sharp" | "relaxed" | "bold";
 export const VIBES: Vibe[] = ["sharp", "relaxed", "bold"];
 
 /** The quick questions (board 05): what for, vibe, formality 1–5. */
-export type IdeasRequest = { occasion: Occasion; vibe: Vibe; formality: number; date?: string };
+export type IdeasRequest = { occasion: Occasion; vibe: Vibe; formality: number; date?: string; /** "Style this": every idea contains this item. */ anchorItemId?: string };
 
 /** An idea shown in full; `key` is the sorted item-id key (nothing is persisted until saved). */
 export type Idea = { key: string; template: OutfitTemplate; score: number; reason: string; items: OutfitItem[] };
@@ -155,6 +155,8 @@ export type IdeasResponse = {
   freeVisible: number;
   proMax: number;
   closetTooSmall: boolean;
+  /** "Style this" only: categories to add before the item can be styled. Absent from servers older than this feature. */
+  missing?: ItemCategory[];
 };
 
 export type SaveIdea = { template: OutfitTemplate; itemIds: string[] };

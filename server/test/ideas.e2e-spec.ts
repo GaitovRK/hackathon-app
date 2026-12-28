@@ -70,4 +70,31 @@ describe('Outfit ideas (e2e)', () => {
     expect(res.body.lockedCount).toBe(0);
     expect(res.body.locked).toEqual([]);
   });
+
+  it('style this: every idea contains the picked item, saving works, a stranger or an archived item is a 404', async () => {
+    const server = t.app.getHttpServer();
+    const u = await signUp();
+    const closet = (await request(server).get('/items').set(u.auth).expect(200)).body as { id: string; starterKey: string }[];
+    const idOf = (key: string) => closet.find((i) => i.starterKey === key)!.id;
+    const brief = { occasion: 'work', vibe: 'relaxed', formality: 3, date: '2026-12-28' };
+
+    const res = await request(server).post('/outfits/ideas').set(u.auth).send({ ...brief, anchorItemId: idOf('blue-jeans') }).expect(201);
+    expect(res.body).toMatchObject({ closetTooSmall: false, missing: [] });
+    const ideas = res.body.ideas as Idea[];
+    expect(ideas).toHaveLength(3);
+    for (const idea of ideas) expect(idea.items.find((x) => x.slot === 'bottom')?.item.id).toBe(idOf('blue-jeans'));
+    expect(res.body.lockedCount).toBeGreaterThan(0);
+    const pick = { template: ideas[0].template, itemIds: ideas[0].items.map((x) => x.item.id) };
+    expect((await request(server).post('/outfits/save-many').set(u.auth).send({ occasion: 'work', ideas: [pick] }).expect(201)).body).toHaveLength(1);
+
+    const other = await signUp();
+    await request(server).post('/outfits/ideas').set(other.auth).send({ ...brief, anchorItemId: idOf('blue-jeans') }).expect(404);
+    await request(server).post('/outfits/ideas').set(u.auth).send({ ...brief, anchorItemId: 'blue-jeans' }).expect(400);
+
+    // No shoes left: no ideas, and the response says what to add.
+    for (const key of ['brown-loafers', 'white-sneakers']) await request(server).delete(`/items/${idOf(key)}`).set(u.auth).expect(200);
+    const small = await request(server).post('/outfits/ideas').set(u.auth).send({ ...brief, anchorItemId: idOf('blue-jeans') }).expect(201);
+    expect(small.body).toMatchObject({ ideas: [], lockedCount: 0, closetTooSmall: true, missing: ['shoes'] });
+    await request(server).post('/outfits/ideas').set(u.auth).send({ ...brief, anchorItemId: idOf('white-sneakers') }).expect(404);
+  });
 });

@@ -12,16 +12,17 @@
       "android"
     ],
     "ios": {
-      "bundleIdentifier": "com.gaitov.hackathonapp",
-      "buildNumber": "1",
+      "bundleIdentifier": "com.gaitovrk.flick",
+      "appleTeamId": "4Z7HNGC242",
+      "buildNumber": "2",
       "supportsTablet": false,
       "config": {
         "usesNonExemptEncryption": false
       }
     },
     "android": {
-      "package": "com.gaitov.hackathonapp",
-      "versionCode": 1
+      "package": "com.gaitovrk.flick",
+      "versionCode": 2
     },
     "plugins": [
       "expo-router",
