@@ -1,12 +1,12 @@
 import { BadRequestException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
-import type { Item, Occasion, OutfitSlot } from '@prisma/client';
+import type { Item, ItemCategory, Occasion, OutfitSlot } from '@prisma/client';
 import { EntitlementService } from '../billing/entitlement.service';
 import { ENV, type Env } from '../config/env';
 import { PrismaService } from '../prisma/prisma.service';
 import { scoreCandidate, suggestOutfits } from './engine/engine';
 import { seasonOf } from './engine/filters';
 import { TemplateReasonProvider, type ReasonProvider } from './engine/reasons';
-import { canFillAnyTemplate, SLOT_CATEGORY } from './engine/templates';
+import { canFillAnyTemplate, missingAround, SLOT_CATEGORY } from './engine/templates';
 import type { Candidate, EngineItem, SlotMap } from './engine/types';
 import { applyBrief, ideasBodySchema, saveManySchema, splitIdeas, type Idea, type IdeasBody, type LockedIdea } from './ideas.rules';
 import { OutfitsService, REASON_PROVIDER, toEngineItem, toUtcDate, ymdOf, type OutfitWithItems } from './outfits.service';
@@ -25,6 +25,8 @@ export interface IdeasResponse {
   freeVisible: number;
   proMax: number;
   closetTooSmall: boolean;
+  /** "Style this" with a closet that is too small: the categories to add first. Empty otherwise. */
+  missing: ItemCategory[];
 }
 
 /**
@@ -54,15 +56,20 @@ export class IdeasService {
 
     const [items, ctx] = await Promise.all([this.prisma.item.findMany({ where: { userId, archivedAt: null } }), this.outfits.engineContext(userId, date)]);
     const byId = new Map(items.map((i) => [i.id, i]));
+    const engineItems = items.map(toEngineItem);
+    const anchor = engineItems.find((i) => i.id === brief.anchorItemId);
+    // Not the user's, archived or unknown: the same 404 as everywhere else.
+    if (brief.anchorItemId && !anchor) throw new NotFoundException('Item not found');
     const { suggestions } = suggestOutfits(
       {
-        items: items.map(toEngineItem),
+        items: engineItems,
         profile: applyBrief(ctx.profile, brief),
         history: ctx.history,
         occasion: brief.occasion,
         season: seasonOf(date),
         seed: brief.formality * 7 + brief.vibe.length,
         count: limits.proMax,
+        anchorId: anchor?.id,
       },
       this.reasons,
     );
@@ -77,6 +84,7 @@ export class IdeasService {
       freeVisible: limits.freeVisible,
       proMax: limits.proMax,
       closetTooSmall: suggestions.length === 0,
+      missing: anchor && suggestions.length === 0 ? missingAround(anchor, engineItems) : [],
     };
   }
 

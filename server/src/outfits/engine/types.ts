@@ -43,6 +43,8 @@ export interface EngineInput {
   /** Deterministic tie-breaking; a different seed gives a different (but still good) set. */
   seed?: number;
   count?: number;
+  /** Build every outfit around this item ("Style this"). It must be in `items`; season, occasion and dress code never drop it. */
+  anchorId?: string;
 }
 
 export type SlotMap = Partial<Record<OutfitSlot, EngineItem>>;

@@ -7,7 +7,9 @@ import { OutfitCard } from "@/components/Cards/OutfitCard";
 import { ClosetView } from "@/components/Closet/ClosetView";
 import { ChipRow } from "@/components/Chips/ChipRow";
 import { ItemTile } from "@/components/Items/ItemTile";
+import { AnchorPill } from "@/components/Ideas/AnchorPill";
 import { IdeasGrid } from "@/components/Ideas/IdeasGrid";
+import { MissingPieces } from "@/components/Ideas/MissingPieces";
 import { TabBar } from "@/components/Navigation/TabBar";
 import { OutfitFlatLay } from "@/components/Outfit/OutfitFlatLay";
 import { BannerVolt } from "@/components/Status/BannerVolt";
@@ -96,6 +98,8 @@ export const mockLockedIdeas: LockedIdea[] = [
 
 export const previews: Preview[] = [
   { title: "Ideas — grid (liked + locked)", render: () => <IdeasGrid ideas={mockIdeas} locked={mockLockedIdeas} selected={[mockIdeas[0].key]} width={340} onToggle={() => undefined} onOpen={() => undefined} onUnlock={() => undefined} /> },
+  { title: "Ideas — built around one garment", render: () => <AnchorPill garment={mockItems[1]} occasion="work" /> },
+  { title: "Ideas — pieces missing", render: () => <MissingPieces missing={["top", "shoes"]} name={mockItems[1].name} onAddPhoto={() => undefined} onAddBasics={() => undefined} /> },
   { title: "Today — outfit card", render: () => <OutfitCard outfit={mockOutfit} onWear={() => undefined} onSave={() => undefined} onFeedback={() => undefined} /> },
   { title: "Today — liked + worn card", render: () => <OutfitCard outfit={{ ...mockOutfit, status: "worn" }} feedback="like" badge="02 · Work" /> },
   { title: "Outfit — layered flat-lay (half-and-half)", render: () => <OutfitFlatLay garments={mockOutfit.items.map((i) => i.item)} width={200} /> },

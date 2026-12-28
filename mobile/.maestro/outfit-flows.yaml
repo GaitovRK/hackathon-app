@@ -68,3 +68,23 @@ appId: com.gaitovrk.flick
     id: "dressme-save"
 - assertVisible:
     text: "Saved ✓"
+# Style this: Closet → tap a garment → outfits built around it.
+- tapOn:
+    id: "flow-back"
+- tapOn:
+    id: "tab-closet"
+- extendedWaitUntil:
+    visible:
+      id: "closet-grid"
+    timeout: 10000
+- tapOn:
+    index: 0
+    id: "item-.*"
+- tapOn:
+    id: "tag-style"
+- extendedWaitUntil:
+    visible:
+      id: "ideas-anchor"
+    timeout: 15000
+- assertVisible:
+    text: "Built around this.*"
