@@ -88,6 +88,16 @@ describe("IdeasScreen", () => {
     expect(screen.queryByTestId("ideas-missing")).toBeNull();
   });
 
+  it("tries again when a dress is added instead of the missing top and bottom", async () => {
+    items = mockItems.filter((i) => i.category === "shoes");
+    await renderIdeas({ ...brief, anchorItemId: "i3" }, { ...noShoes, missing: ["top", "bottom"] });
+    await waitFor(() => expect(screen.getByTestId("ideas-anchor")).toBeTruthy());
+    expect(screen.getByText("Add a top and a bottom to style this")).toBeTruthy();
+    items = mockItems.filter((i) => i.category === "shoes" || i.category === "dress");
+    await act(async () => void store.dispatch(api.util.invalidateTags([{ type: "Item", id: "LIST" }])));
+    await waitFor(() => expect(screen.getByTestId("ideas-grid")).toBeTruthy());
+  });
+
   it("offers a retry when that rebuild fails", async () => {
     ideasStatus = 500;
     await renderIdeas({ ...brief, anchorItemId: "i1" }, noShoes);

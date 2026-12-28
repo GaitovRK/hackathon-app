@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { ButtonPrimary } from "@/components/Buttons/ButtonPrimary";
 import { ButtonVolt } from "@/components/Buttons/ButtonSecondary";
@@ -32,7 +32,8 @@ export default function IdeasScreen() {
   const anchor = closet.data?.find((i) => i.id === brief?.anchorItemId);
   const missing = result?.missing ?? [];
   const stillMissing = missing.filter((c) => !closet.data?.some((i) => i.category === c));
-  const missingAdded = missing.length > 0 && stillMissing.length === 0;
+  const closetCount = closet.data?.length;
+  const triedCount = useRef<number | null>(null);
 
   const rebuild = async () => {
     if (!brief) return;
@@ -43,11 +44,14 @@ export default function IdeasScreen() {
     }
   };
 
-  // Back from adding the missing pieces: build the ideas the user came for.
+  // Back from adding clothes: try again. Any new piece counts, a dress can stand in for the missing top and bottom.
   useEffect(() => {
-    if (missingAdded) void rebuild();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the gap closes
-  }, [missingAdded]);
+    if (missing.length === 0 || closetCount === undefined) return;
+    const grew = triedCount.current === null ? stillMissing.length === 0 : closetCount > triedCount.current;
+    triedCount.current = closetCount;
+    if (grew) void rebuild();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the closet changes
+  }, [closetCount]);
 
   if (!brief || !result) {
     return (
@@ -64,13 +68,15 @@ export default function IdeasScreen() {
       <Screen>
         <FlowHeader title={t("ideas.title")} />
         {anchor ? <AnchorPill garment={anchor} occasion={brief.occasion} /> : null}
-        {regenerateState.isError ? <StatusMessage kind="error" message={t("ideas.failed")} /> : null}
-        {missingAdded && regenerateState.isError ? (
-          <ButtonPrimary testID="ideas-retry" label={t("ideas.show")} loading={regenerateState.isLoading} onPress={() => void rebuild()} />
-        ) : missingAdded ? (
+        {regenerateState.isLoading ? (
           <StatusMessage kind="loading" message={t("status.loading")} />
+        ) : regenerateState.isError ? (
+          <>
+            <StatusMessage kind="error" message={t("ideas.failed")} />
+            <ButtonPrimary testID="ideas-retry" label={t("common.retry")} onPress={() => void rebuild()} />
+          </>
         ) : (
-          <MissingPieces missing={stillMissing} name={anchor?.name ?? t("ideas.missing.thisPiece")} onAddPhoto={openAddPhoto} onAddBasics={openAddItems} />
+          <MissingPieces missing={stillMissing.length ? stillMissing : missing} name={anchor?.name ?? t("ideas.missing.thisPiece")} onAddPhoto={openAddPhoto} onAddBasics={openAddItems} />
         )}
       </Screen>
     );

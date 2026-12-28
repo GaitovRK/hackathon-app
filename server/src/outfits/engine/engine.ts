@@ -37,19 +37,20 @@ function rotate(items: EngineItem[], input: EngineInput): EngineItem[] {
 
 /**
  * Two outfits are distinct when they share at most `allowedShared` items: 1 for 3–4 piece outfits (the same
- * shoes are fine), 2 for 5 pieces (coat + belt may repeat, the core must change).
+ * shoes are fine), 2 for 5 pieces (coat + belt may repeat, the core must change). The anchor is in every outfit, so it
+ * does not count as shared.
  */
-export function isDistinct(a: Candidate, b: Candidate, allowedShared?: number): boolean {
+export function isDistinct(a: Candidate, b: Candidate, allowedShared?: number, anchorId?: string): boolean {
   const ids = new Set(a.items.map((i) => i.id));
-  const shared = b.items.filter((i) => ids.has(i.id)).length;
+  const shared = b.items.filter((i) => i.id !== anchorId && ids.has(i.id)).length;
   const allowed = allowedShared ?? Math.floor((Math.min(a.items.length, b.items.length) - 1) / 2);
   return shared <= allowed && outfitKey(a.items) !== outfitKey(b.items);
 }
 
-export function pickDistinct(ranked: Candidate[], count: number): Candidate[] {
+export function pickDistinct(ranked: Candidate[], count: number, anchorId?: string): Candidate[] {
   const strict: Candidate[] = [];
   for (const c of ranked) {
-    if (strict.every((s) => isDistinct(s, c))) strict.push(c);
+    if (strict.every((s) => isDistinct(s, c, undefined, anchorId))) strict.push(c);
     if (strict.length === count) return strict;
   }
   // Small closets: relax to "not the same set of items".
@@ -139,7 +140,7 @@ export function suggestOutfits(input: EngineInput, reasons: ReasonProvider = new
     .sort(byTotal)
     .map(({ c }) => c);
 
-  const picked = pickDistinct(ranked.length ? ranked : extended, count);
+  const picked = pickDistinct(ranked.length ? ranked : extended, count, anchor?.id);
   const suggestions = picked.map((c) => {
     const score = scoreCandidate(c, input);
     return { ...c, score, reason: reasons.reason(c, { occasion: input.occasion, score }) };

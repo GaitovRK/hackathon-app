@@ -59,8 +59,14 @@ export default function ClosetScreen() {
           styleFailed={styleItem.failed}
           onStyle={(item) => void styleThis(item)}
           onClose={closeSheet}
-          onSave={(id, p) => void patch({ id, patch: p }).then(closeSheet)}
-          onArchive={(id) => void archive(id).then(closeSheet)}
+          onSave={(id, p) => {
+            styleItem.cancel();
+            void patch({ id, patch: p }).then(closeSheet);
+          }}
+          onArchive={(id) => {
+            styleItem.cancel();
+            void archive(id).then(closeSheet);
+          }}
         />
       ) : null}
     </Screen>

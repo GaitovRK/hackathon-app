@@ -295,6 +295,22 @@ describe('suggestOutfits around one item (anchorId)', () => {
     expect(around('black-tote').every((l) => l.slots.accessory?.id === 'black-tote')).toBe(true);
   });
 
+  it('changes the pieces around the anchor: the anchor and the only coat do not use up the variety', () => {
+    // Everything fits the brief, so only the distinctness rule decides.
+    const items = pick('blue-jeans', 'white-oxford-shirt', 'navy-knit', 'white-tee', 'grey-hoodie', 'white-sneakers', 'brown-loafers', 'black-heels', 'camel-coat').map((i) => ({
+      ...i,
+      seasons: ['winter' as const],
+      occasions: ['casual' as const],
+      formality: 3,
+    }));
+    const looks = around('blue-jeans', { items, occasion: 'casual' });
+    expect(looks).toHaveLength(3);
+    expect(new Set(looks.map((l) => l.slots.top?.id)).size).toBe(3);
+    const [a, b] = looks;
+    expect(isDistinct(a, b, undefined, 'blue-jeans')).toBe(true);
+    expect(isDistinct(a, b)).toBe(false); // jeans + coat would count as two shared pieces
+  });
+
   it('a small closet gives fewer outfits, and none when a piece is missing', () => {
     const tiny = pick('white-oxford-shirt', 'navy-knit', 'navy-chinos', 'white-sneakers', 'black-midi-dress');
     expect(around('white-oxford-shirt', { items: tiny })).toHaveLength(1);

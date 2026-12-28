@@ -123,13 +123,13 @@ describe("ClosetScreen", () => {
       expect(router.push).not.toHaveBeenCalled();
     });
 
-    it("closing the sheet while ideas load does not open them", async () => {
+    it.each(["tag-close", "tag-archive", "tag-save"])("%s while ideas load does not open them", async (button) => {
       let answer: (r: Response) => void = () => undefined;
       ideas = () => new Promise((resolve) => (answer = resolve));
       await renderCloset();
       await fireEvent.press(screen.getByTestId("item-i6"));
       await fireEvent.press(screen.getByTestId("tag-style"));
-      await fireEvent.press(screen.getByTestId("tag-close"));
+      await fireEvent.press(screen.getByTestId(button));
       await act(async () => answer(await json(result)));
       expect(router.push).not.toHaveBeenCalled();
       expect(store!.getState().ideas.brief).toBeNull();
