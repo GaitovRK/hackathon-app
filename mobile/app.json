@@ -14,7 +14,7 @@
     "ios": {
       "bundleIdentifier": "com.gaitovrk.flick",
       "appleTeamId": "4Z7HNGC242",
-      "buildNumber": "2",
+      "buildNumber": "3",
       "supportsTablet": false,
       "config": {
         "usesNonExemptEncryption": false
@@ -22,7 +22,7 @@
     },
     "android": {
       "package": "com.gaitovrk.flick",
-      "versionCode": 2
+      "versionCode": 3
     },
     "plugins": [
       "expo-router",
