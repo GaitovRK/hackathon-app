@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { matchCategory, matchColor, matchColorInText, matchLevel, matchOccasions, matchPattern, matchSeasons, matchText } from './garment-normalize';
 
 /** Enum values mirrored from prisma/schema.prisma (kept in sync by the e2e tests that create items). */
 export const ITEM_CATEGORIES = ['top', 'bottom', 'dress', 'outerwear', 'shoes', 'accessory'] as const;
@@ -27,8 +28,8 @@ export const photoGarmentSchema = photoTagsSchema.extend({ description: z.string
 export type PhotoGarment = z.infer<typeof photoGarmentSchema>;
 
 export const MAX_GARMENTS_PER_PHOTO = 4;
-/** `garments: []` = the photo shows no clothing. The model may list more than 4; we keep the first 4. */
-export const photoGarmentsSchema = z.object({ garments: z.array(photoGarmentSchema).max(20) });
+/** `garments: []` = the photo shows no clothing. Each garment is read field by field (`readGarment`); we keep the first 4. */
+export const photoGarmentsSchema = z.object({ garments: z.array(z.record(z.string(), z.unknown())) });
 
 /** Used when the vision model fails or answers with something we cannot validate. */
 export const DEFAULT_PHOTO_TAGS: PhotoTags = {
@@ -77,42 +78,84 @@ export function buildFlatLayPrompt(description: string): string {
   );
 }
 
-/** Pulls the first JSON object out of a model answer (tolerates ``` fences and prose around it). */
-export function extractJsonObject(text: string): unknown {
+/** Pulls the JSON object, or a top-level list of objects, out of a model answer (tolerates ``` fences and prose around it). */
+export function extractJson(text: string): unknown {
   const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(text);
   const candidate = fenced ? fenced[1] : text;
+  const list = /\[\s*\{[\s\S]*\}\s*\]/.exec(candidate);
   const start = candidate.indexOf('{');
+  if (list && list.index < start) return JSON.parse(list[0]) as unknown;
   const end = candidate.lastIndexOf('}');
-  if (start < 0 || end <= start) throw new Error('No JSON object in model output');
+  if (start < 0 || end <= start) throw new Error('No JSON in model output');
   return JSON.parse(candidate.slice(start, end + 1)) as unknown;
 }
 
-export type ParsedPhotoGarments =
-  /** Valid answer; `garments` empty = no clothing in the photo. */
-  | { tagged: true; garments: PhotoGarment[] }
-  /** Model failed or answered nonsense: one default garment. */
-  | { tagged: false; garments: [PhotoGarment] };
+/** Why an answer could not be trusted; logged, never sent to the app. */
+export type UntaggedReason = 'invalid_json' | 'invalid_shape' | 'unknown_category';
 
-function normalizeGarment(g: PhotoGarment): PhotoGarment {
+export type ParsedPhotoGarments =
+  /** Usable answer; `garments` empty = no clothing in the photo. */
+  | { tagged: true; garments: PhotoGarment[] }
+  /** Nothing readable (one default garment), or a garment whose category we could not tell: the app asks the user to check. */
+  | { tagged: false; garments: PhotoGarment[]; reason: UntaggedReason };
+
+const untagged = (reason: UntaggedReason): ParsedPhotoGarments => ({ tagged: false, garments: [DEFAULT_PHOTO_GARMENT], reason });
+
+/**
+ * One garment of the model's answer, field by field: a known synonym is mapped ("gray", "fall"), and a tag we cannot
+ * read falls back on its own, so the other tags survive. `category` is null when no field says what the garment is.
+ */
+function readGarment(raw: Record<string, unknown>): { garment: PhotoGarment; categoryKnown: boolean } {
+  const d = DEFAULT_PHOTO_TAGS;
+  const category = matchCategory(raw.category) ?? matchCategory(raw.subcategory) ?? matchCategory(raw.name);
+  const subcategory = matchText(raw.subcategory, 40);
+  const name = matchText(raw.name, 80) ?? subcategory ?? d.name;
+  const primaryColor = matchColor(raw.primaryColor) ?? matchColorInText(raw.name) ?? matchColorInText(raw.description) ?? d.primaryColor;
+  const secondaryColor = matchColor(raw.secondaryColor);
+  const seasons = matchSeasons(raw.seasons);
+  const occasions = matchOccasions(raw.occasions);
   return {
-    ...g,
-    secondaryColor: g.secondaryColor ?? null,
-    seasons: g.seasons.length ? [...new Set(g.seasons)] : [...SEASONS],
-    occasions: g.occasions.length ? [...new Set(g.occasions)] : ['casual'],
+    categoryKnown: category !== null,
+    garment: {
+      category: category ?? d.category,
+      subcategory: subcategory ?? category ?? d.subcategory,
+      name,
+      description: matchText(raw.description, 200) ?? (name === d.name ? DEFAULT_PHOTO_GARMENT.description : name),
+      primaryColor,
+      secondaryColor: secondaryColor === primaryColor ? null : secondaryColor,
+      pattern: matchPattern(raw.pattern) ?? d.pattern,
+      formality: matchLevel(raw.formality) ?? d.formality,
+      warmth: matchLevel(raw.warmth) ?? d.warmth,
+      seasons: seasons.length ? seasons : [...d.seasons],
+      occasions: occasions.length ? occasions : [...d.occasions],
+    },
   };
 }
 
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Models sometimes drop the `garments` wrapper, or slip a plain string into the list; the garments themselves are fine. */
+function withWrapper(raw: unknown): unknown {
+  const garments = Array.isArray(raw) ? raw : isRecord(raw) && !('garments' in raw) && ('category' in raw || 'name' in raw) ? [raw] : isRecord(raw) ? raw.garments : raw;
+  if (!Array.isArray(garments)) return raw;
+  const objects = garments.filter(isRecord);
+  return { garments: objects.length ? objects : garments };
+}
+
 /**
- * Validates a vision model answer `{ garments: [...] }`; keeps at most MAX_GARMENTS_PER_PHOTO.
- * Anything invalid falls back to one DEFAULT_PHOTO_GARMENT with `tagged: false`.
+ * Reads a vision model answer `{ garments: [...] }`; keeps at most MAX_GARMENTS_PER_PHOTO. An answer that is not JSON or
+ * has no garment list falls back to one DEFAULT_PHOTO_GARMENT; a single odd tag only loses that tag.
  */
 export function parsePhotoGarments(output: unknown): ParsedPhotoGarments {
+  let raw: unknown;
   try {
-    const raw = typeof output === 'string' ? extractJsonObject(output) : output;
-    const parsed = photoGarmentsSchema.safeParse(raw);
-    if (!parsed.success) return { tagged: false, garments: [DEFAULT_PHOTO_GARMENT] };
-    return { tagged: true, garments: parsed.data.garments.slice(0, MAX_GARMENTS_PER_PHOTO).map(normalizeGarment) };
+    raw = typeof output === 'string' ? extractJson(output) : output;
   } catch {
-    return { tagged: false, garments: [DEFAULT_PHOTO_GARMENT] };
+    return untagged('invalid_json');
   }
+  const parsed = photoGarmentsSchema.safeParse(withWrapper(raw));
+  if (!parsed.success) return untagged('invalid_shape');
+  const read = parsed.data.garments.slice(0, MAX_GARMENTS_PER_PHOTO).map(readGarment);
+  const garments = read.map((r) => r.garment);
+  return read.every((r) => r.categoryKnown) ? { tagged: true, garments } : { tagged: false, garments, reason: 'unknown_category' };
 }

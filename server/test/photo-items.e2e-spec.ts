@@ -61,7 +61,7 @@ describe('Photo items (e2e)', () => {
     expect(res.body.items[0].sourcePhotoId).toEqual(expect.any(String));
     expect(t.fal.upload).toHaveBeenCalledTimes(1);
     expect(t.fal.run.mock.calls.map((c) => c[0])).toEqual([VISION, EDIT, CUTOUT]);
-    expect(calls(VISION)[0]).toMatchObject({ image_urls: [ORIGINAL] });
+    expect(calls(VISION)[0]).toMatchObject({ image_urls: [ORIGINAL], model: 'google/gemini-3.1-flash-lite' });
     expect(calls(EDIT)[0]).toMatchObject({ image_urls: [ORIGINAL], num_images: 1, output_format: 'png' });
     expect(String(calls(EDIT)[0].prompt)).toMatch(/flat-lay photo of only the light blue cotton shirt from the reference image/);
     expect(calls(CUTOUT)[0]).toMatchObject({ image_url: 'https://fal.example/flatlay-1.png', output_format: 'png' });
@@ -85,11 +85,13 @@ describe('Photo items (e2e)', () => {
 
   it('two garments → two items from the same source photo, rendered in parallel', async () => {
     const u = users.other;
-    falAnswers(t, [shirt, jeans]);
+    // An odd color ("Dark indigo") and season ("Fall") must not cost the other tags (#46).
+    falAnswers(t, [shirt, { ...jeans, primaryColor: 'Dark indigo', seasons: ['Fall'] }]);
     const res = await upload(u.auth).expect(201);
     expect(res.body.tagged).toBe(true);
     expect(res.body.items).toHaveLength(2);
     expect(res.body.items.map((i: { name: string }) => i.name)).toEqual(['Blue shirt', 'Blue jeans']);
+    expect(res.body.items[1]).toMatchObject({ category: 'bottom', primaryColor: 'navy', seasons: ['autumn'], formality: 2 });
     expect(res.body.items[0].sourcePhotoId).toBe(res.body.items[1].sourcePhotoId);
     expect(res.body.items.map((i: { imageUrl: string }) => i.imageUrl).sort()).toEqual(['https://fal.example/cutout(flatlay-1.png)', 'https://fal.example/cutout(flatlay-2.png)']);
     expect(calls(VISION)).toHaveLength(1);
