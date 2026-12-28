@@ -1,5 +1,5 @@
 import { Image } from "expo-image";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import Svg, { Line, Path } from "react-native-svg";
 import { Icon } from "@/components/Icons/Icon";
 import { starterImageFor } from "@/content/starterImages";
@@ -69,12 +69,17 @@ export function GarmentSticker({ garment, size = 96 }: Pick<Props, "garment" | "
   return <GarmentCutout garment={garment} size={size} />;
 }
 
+const LABEL_LINES = 2;
+const LABEL_LINE_HEIGHT = 13;
+
 /**
  * A cutout on a mist tile with an optional label (board `.tile`). Pickable tiles (`onPress`) show a check:
  * a hollow ring when not picked, a filled ink check + 2px ink outline when `selected`.
+ * The label always takes two lines of space, so cutouts and labels line up across a grid row.
  */
 export function ItemTile({ garment, size = 96, label = false, selected = false, onPress, testID }: Props) {
   const { colors, radius, spacing, fontSize, fontFamily, block } = useTheme();
+  const { fontScale } = useWindowDimensions();
   const art = Math.round(size * 0.72);
   return (
     <Pressable
@@ -98,7 +103,7 @@ export function ItemTile({ garment, size = 96, label = false, selected = false, 
       ) : null}
       <GarmentCutout garment={garment} size={art} />
       {label ? (
-        <Text numberOfLines={2} style={{ color: colors.ink, fontSize: fontSize.xs - 0.5, lineHeight: 13, fontFamily: fontFamily.bodySemibold, textAlign: "center" }}>
+        <Text numberOfLines={LABEL_LINES} style={{ color: colors.ink, fontSize: fontSize.xs - 0.5, lineHeight: LABEL_LINE_HEIGHT, minHeight: LABEL_LINE_HEIGHT * LABEL_LINES * fontScale, fontFamily: fontFamily.bodySemibold, textAlign: "center" }}>
           {garment.name}
         </Text>
       ) : null}

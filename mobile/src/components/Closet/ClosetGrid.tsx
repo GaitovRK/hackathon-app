@@ -1,5 +1,6 @@
-import { StyleSheet, useWindowDimensions, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { ItemTile } from "@/components/Items/ItemTile";
+import { useColumnWidth } from "@/hooks/layout/useGridColumns";
 import type { Item } from "@/services/api/types";
 import { useTheme } from "@/theme/useTheme";
 
@@ -7,13 +8,10 @@ const COLUMNS = 3;
 
 type Props = { items: Item[]; onOpenItem: (item: Item) => void };
 
-/** 3-column grid of labelled cutout tiles (board option A); sized to the screen width minus the `Screen` padding. */
+/** 3-column grid of labelled cutout tiles (board option A); fills the page between the `Screen` gutters. */
 export function ClosetGrid({ items, onOpenItem }: Props) {
   const { spacing } = useTheme();
-  const { width } = useWindowDimensions();
-  const column = Math.floor((width - spacing.lg * 2 - spacing.sm * (COLUMNS - 1)) / COLUMNS);
-  // ItemTile is `size + 2 × spacing.sm` wide.
-  const size = Math.max(64, column - spacing.sm * 2);
+  const size = useColumnWidth(COLUMNS, spacing.sm);
   return (
     <View testID="closet-grid" style={[styles.grid, { gap: spacing.sm }]}>
       {items.map((item) => (
