@@ -1,21 +1,24 @@
 import { router } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { ButtonPrimary } from "@/components/Buttons/ButtonPrimary";
 import { ButtonVolt } from "@/components/Buttons/ButtonSecondary";
 import { Icon } from "@/components/Icons/Icon";
+import { AnchorPill } from "@/components/Ideas/AnchorPill";
 import { IdeasGrid } from "@/components/Ideas/IdeasGrid";
+import { MissingPieces } from "@/components/Ideas/MissingPieces";
 import { Screen } from "@/components/Layout/Screen";
 import { FlowHeader } from "@/components/Outfit/FlowHeader";
 import { StatusMessage } from "@/components/Status/StatusMessage";
 import { useProPaywall } from "@/hooks/purchases/useProPaywall";
 import { t, type MessageKey } from "@/i18n/t";
+import { openAddItems, openAddPhoto } from "@/services/navigation/routes";
 import { useAppDispatch, useAppSelector } from "@/store";
-import { useGenerateIdeasMutation, useSaveIdeasMutation } from "@/store/api";
+import { useGenerateIdeasMutation, useItemsQuery, useSaveIdeasMutation } from "@/store/api";
 import { ideasReceived, ideasSaved, ideaToggled } from "@/store/ideasSlice";
 import { useTheme } from "@/theme/useTheme";
 
-/** Ideas grid (board 06): like several, "Save N liked"; locked grey cards + "Unlock N more" open the RevenueCat paywall. */
+/** Ideas grid (board 06): like several, "Save N liked"; locked grey cards + "Unlock N more" open the RevenueCat paywall. After "Style this" every idea is built around one garment. */
 export default function IdeasScreen() {
   const { colors, radius, spacing, fontSize, fontFamily } = useTheme();
   const { width } = useWindowDimensions();
@@ -25,6 +28,26 @@ export default function IdeasScreen() {
   const [regenerate, regenerateState] = useGenerateIdeasMutation();
   const pro = useProPaywall();
   const [error, setError] = useState(false);
+  const closet = useItemsQuery(undefined, { skip: !brief?.anchorItemId });
+  const anchor = closet.data?.find((i) => i.id === brief?.anchorItemId);
+  const missing = result?.missing ?? [];
+  const stillMissing = missing.filter((c) => !closet.data?.some((i) => i.category === c));
+  const missingAdded = missing.length > 0 && stillMissing.length === 0;
+
+  const rebuild = async () => {
+    if (!brief) return;
+    try {
+      dispatch(ideasReceived({ brief, result: await regenerate(brief).unwrap() }));
+    } catch {
+      /* regenerateState.isError renders the message */
+    }
+  };
+
+  // Back from adding the missing pieces: build the ideas the user came for.
+  useEffect(() => {
+    if (missingAdded) void rebuild();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the gap closes
+  }, [missingAdded]);
 
   if (!brief || !result) {
     return (
@@ -32,6 +55,23 @@ export default function IdeasScreen() {
         <FlowHeader title={t("ideas.title")} />
         <StatusMessage kind="info" message={t("ideas.empty")} />
         <ButtonPrimary testID="ideas-start" label={t("ideas.start")} onPress={() => router.replace("/generate")} />
+      </Screen>
+    );
+  }
+
+  if (missing.length > 0) {
+    return (
+      <Screen>
+        <FlowHeader title={t("ideas.title")} />
+        {anchor ? <AnchorPill garment={anchor} occasion={brief.occasion} /> : null}
+        {regenerateState.isError ? <StatusMessage kind="error" message={t("ideas.failed")} /> : null}
+        {missingAdded && regenerateState.isError ? (
+          <ButtonPrimary testID="ideas-retry" label={t("ideas.show")} loading={regenerateState.isLoading} onPress={() => void rebuild()} />
+        ) : missingAdded ? (
+          <StatusMessage kind="loading" message={t("status.loading")} />
+        ) : (
+          <MissingPieces missing={stillMissing} name={anchor?.name ?? t("ideas.missing.thisPiece")} onAddPhoto={openAddPhoto} onAddBasics={openAddItems} />
+        )}
       </Screen>
     );
   }
@@ -50,31 +90,30 @@ export default function IdeasScreen() {
   };
 
   const unlock = async () => {
-    if (!(await pro.open())) return;
-    try {
-      dispatch(ideasReceived({ brief, result: await regenerate(brief).unwrap() }));
-    } catch {
-      setError(true);
-    }
+    if (await pro.open()) await rebuild();
   };
 
   return (
     <Screen>
       <FlowHeader title={t("ideas.title")} />
-      <Pressable
-        testID="ideas-brief"
-        accessibilityRole="button"
-        onPress={() => router.back()}
-        style={[styles.row, { gap: spacing.md, height: 58, borderRadius: radius.full, borderWidth: 1, borderColor: colors.borderSoft, paddingHorizontal: spacing.lg }]}
-      >
-        <View style={styles.flex}>
-          <Text style={{ color: colors.foreground, fontSize: fontSize.md, fontFamily: fontFamily.bodyBold }}>{t(`occasion.${brief.occasion}` as MessageKey)}</Text>
-          <Text style={{ color: colors.muted, fontSize: fontSize.xs, fontFamily: fontFamily.bodySemibold }}>
-            {t("ideas.summary", { vibe: t(`ideas.vibe.${brief.vibe}` as MessageKey), formality: brief.formality })}
-          </Text>
-        </View>
-        <Text style={{ color: colors.muted, fontSize: fontSize.sm, fontFamily: fontFamily.bodySemibold }}>{t("ideas.edit")}</Text>
-      </Pressable>
+      {anchor ? (
+        <AnchorPill garment={anchor} occasion={brief.occasion} />
+      ) : brief.anchorItemId ? null : (
+        <Pressable
+          testID="ideas-brief"
+          accessibilityRole="button"
+          onPress={() => router.back()}
+          style={[styles.row, { gap: spacing.md, height: 58, borderRadius: radius.full, borderWidth: 1, borderColor: colors.borderSoft, paddingHorizontal: spacing.lg }]}
+        >
+          <View style={styles.flex}>
+            <Text style={{ color: colors.foreground, fontSize: fontSize.md, fontFamily: fontFamily.bodyBold }}>{t(`occasion.${brief.occasion}` as MessageKey)}</Text>
+            <Text style={{ color: colors.muted, fontSize: fontSize.xs, fontFamily: fontFamily.bodySemibold }}>
+              {t("ideas.summary", { vibe: t(`ideas.vibe.${brief.vibe}` as MessageKey), formality: brief.formality })}
+            </Text>
+          </View>
+          <Text style={{ color: colors.muted, fontSize: fontSize.sm, fontFamily: fontFamily.bodySemibold }}>{t("ideas.edit")}</Text>
+        </Pressable>
+      )}
 
       <View style={[styles.row, styles.between]}>
         <Text style={[styles.flex, { color: colors.muted, fontSize: fontSize.sm, fontFamily: fontFamily.body }]}>{t("ideas.hint")}</Text>
@@ -97,7 +136,7 @@ export default function IdeasScreen() {
         onUnlock={() => void unlock()}
       />
 
-      {error ? <StatusMessage kind="error" message={t("ideas.failed")} /> : null}
+      {error || regenerateState.isError ? <StatusMessage kind="error" message={t("ideas.failed")} /> : null}
       {savedCount > 0 ? <StatusMessage kind="info" message={t("ideas.savedCount", { count: savedCount })} /> : null}
       <ButtonPrimary
         testID="ideas-save"

@@ -4,8 +4,10 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ButtonPrimary } from "@/components/Buttons/ButtonPrimary";
 import { ButtonSecondary } from "@/components/Buttons/ButtonSecondary";
 import { ChipRow } from "@/components/Chips/ChipRow";
+import { Icon } from "@/components/Icons/Icon";
 import { TextField } from "@/components/Inputs/TextField";
 import { ItemTile } from "@/components/Items/ItemTile";
+import { StatusMessage } from "@/components/Status/StatusMessage";
 import { t, type MessageKey } from "@/i18n/t";
 import { GARMENT_COLORS, OCCASIONS, type GarmentColor, type Item, type ItemPatch, type Occasion } from "@/services/api/types";
 import { useTheme } from "@/theme/useTheme";
@@ -15,13 +17,17 @@ type Props = {
   onClose: () => void;
   onSave: (id: string, patch: ItemPatch) => void;
   onArchive: (id: string) => void;
+  /** Build outfits around this item. */
+  onStyle: (item: Item) => void;
   saving?: boolean;
+  styling?: boolean;
+  styleFailed?: boolean;
 };
 
 const LEVELS = ["1", "2", "3", "4", "5"] as const;
 
-/** Bottom sheet (modal) to edit an item's tags: name, color, formality, warmth, occasions; archive. */
-export function ItemTagSheet({ item, onClose, onSave, onArchive, saving = false }: Props) {
+/** Bottom sheet (modal) of one item: "Style this" first, then its tags: name, color, formality, warmth, occasions; archive. */
+export function ItemTagSheet({ item, onClose, onSave, onArchive, onStyle, saving = false, styling = false, styleFailed = false }: Props) {
   const { colors, spacing, fontSize, fontWeight } = useTheme();
   const [name, setName] = useState(item?.name ?? "");
   const [primaryColor, setPrimaryColor] = useState<GarmentColor>(item?.primaryColor ?? "grey");
@@ -39,6 +45,8 @@ export function ItemTagSheet({ item, onClose, onSave, onArchive, saving = false 
           <View style={styles.center}>
             <ItemTile garment={{ ...item, name, primaryColor }} size={120} />
           </View>
+          <ButtonPrimary testID="tag-style" icon={<Icon name="hanger" color={colors.paper} />} label={t("closet.styleThis")} loading={styling} onPress={() => onStyle(item)} />
+          {styleFailed ? <StatusMessage kind="error" message={t("ideas.failed")} /> : null}
           {section(t("closet.name"))}
           <TextField testID="tag-name" value={name} onChangeText={setName} placeholder={t("closet.name")} />
           {section(t("closet.color"))}
@@ -54,7 +62,7 @@ export function ItemTagSheet({ item, onClose, onSave, onArchive, saving = false 
             value={occasions}
             onChange={(o) => setOccasions((prev) => (prev.includes(o) ? prev.filter((x) => x !== o) : [...prev, o]))}
           />
-          <ButtonPrimary testID="tag-save" label={t("closet.saveTags")} loading={saving} onPress={() => onSave(item.id, { name: name.trim() || item.name, primaryColor, formality, warmth, occasions })} />
+          <ButtonSecondary testID="tag-save" label={t("closet.saveTags")} loading={saving} onPress={() => onSave(item.id, { name: name.trim() || item.name, primaryColor, formality, warmth, occasions })} />
           <ButtonSecondary testID="tag-archive" label={t("closet.archive")} onPress={() => onArchive(item.id)} />
           <ButtonSecondary testID="tag-close" label={t("common.close")} onPress={onClose} />
         </ScrollView>

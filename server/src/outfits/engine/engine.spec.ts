@@ -5,7 +5,7 @@ import { colorHarmony } from './harmony';
 import { emptyHistory, historyScore } from './history';
 import { profileFit, tagsOfItems } from './profile';
 import { TemplateReasonProvider } from './reasons';
-import { canFillAnyTemplate, enumerateBaseCandidates, withSlot } from './templates';
+import { canFillAnyTemplate, enumerateBaseCandidates, missingAround, poolAround, withSlot } from './templates';
 import { outfitKey, type Candidate, type EngineItem, type EngineProfile } from './types';
 
 const toItem = (s: StarterItem, id = s.starterKey): EngineItem => ({
@@ -259,6 +259,62 @@ describe('suggestOutfits', () => {
     const s = scoreCandidate(cand(pick('white-oxford-shirt', 'navy-chinos', 'brown-loafers')), input);
     expect(Number.isInteger(s.total)).toBe(true);
     expect(s.total).toBe(Math.round(0.4 * s.harmony + 0.3 * s.profile + 0.3 * s.history));
+  });
+});
+
+describe('suggestOutfits around one item (anchorId)', () => {
+  const around = (id: string, over: Partial<Parameters<typeof suggestOutfits>[0]> = {}) =>
+    suggestOutfits({ items: CLOSET, profile: profile(), history: emptyHistory(), occasion: 'work', season: 'winter', anchorId: id, ...over }).suggestions;
+
+  it.each(['winter', 'summer'] as const)('every garment of a full closet gets 3 complete, different outfits that contain it (%s)', (season) => {
+    for (const item of CLOSET) {
+      const looks = around(item.id, { season });
+      expect([item.id, looks.length]).toEqual([item.id, 3]);
+      expect(new Set(looks.map((l) => outfitKey(l.items))).size).toBe(3);
+      for (const l of looks) {
+        expect(l.items.map((i) => i.id)).toContain(item.id);
+        expect(canFillAnyTemplate(l.items)).toBe(true);
+        expect(l.slots.dress && (l.slots.top ?? l.slots.bottom)).toBeFalsy();
+        expect(l.template.endsWith('_layered')).toBe(!!l.slots.outerwear);
+      }
+    }
+  });
+
+  it('keeps an item that the season, occasion and dress code would all drop, and still filters the rest', () => {
+    // A gym hoodie for formal work in summer: alone it fails every filter.
+    const looks = around('grey-hoodie', { profile: profile({ dressCode: 'formal' }), season: 'summer' });
+    expect(looks).toHaveLength(3);
+    for (const l of looks) {
+      expect(l.slots.top?.id).toBe('grey-hoodie');
+      expect(l.items.filter((i) => i.id !== 'grey-hoodie').every((i) => i.occasions.includes('work') && i.formality >= 3)).toBe(true);
+    }
+  });
+
+  it('a winter coat stays the layer in summer, a bag stays the accessory', () => {
+    expect(around('camel-coat', { season: 'summer' }).every((l) => l.slots.outerwear?.id === 'camel-coat')).toBe(true);
+    expect(around('black-tote').every((l) => l.slots.accessory?.id === 'black-tote')).toBe(true);
+  });
+
+  it('a small closet gives fewer outfits, and none when a piece is missing', () => {
+    const tiny = pick('white-oxford-shirt', 'navy-knit', 'navy-chinos', 'white-sneakers', 'black-midi-dress');
+    expect(around('white-oxford-shirt', { items: tiny })).toHaveLength(1);
+    expect(around('navy-chinos', { items: tiny })).toHaveLength(2);
+    expect(around('navy-chinos', { items: pick('navy-chinos', 'white-sneakers', 'black-midi-dress') })).toEqual([]);
+  });
+
+  it('an unknown anchor changes nothing', () => {
+    const plain = suggestOutfits({ items: CLOSET, profile: profile(), history: emptyHistory(), occasion: 'work', season: 'winter' }).suggestions;
+    expect(around('nope').map((l) => outfitKey(l.items))).toEqual(plain.map((l) => outfitKey(l.items)));
+  });
+
+  it('poolAround keeps one item per anchored category; missingAround says what to add first', () => {
+    const top = byKey('white-oxford-shirt');
+    expect(poolAround(top, pick('white-oxford-shirt', 'navy-knit', 'navy-chinos', 'black-midi-dress')).map((i) => i.id)).toEqual(['white-oxford-shirt', 'navy-chinos']);
+    expect(missingAround(top, [top])).toEqual(['bottom', 'shoes']);
+    expect(missingAround(byKey('black-midi-dress'), pick('black-midi-dress', 'navy-chinos'))).toEqual(['shoes']);
+    expect(missingAround(byKey('white-sneakers'), pick('white-sneakers'))).toEqual(['top', 'bottom']); // never "a dress"
+    expect(missingAround(byKey('camel-coat'), pick('camel-coat', 'black-midi-dress'))).toEqual(['shoes']);
+    expect(missingAround(top, pick('white-oxford-shirt', 'navy-chinos', 'white-sneakers'))).toEqual([]);
   });
 });
 

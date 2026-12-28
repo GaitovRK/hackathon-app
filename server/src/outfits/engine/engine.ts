@@ -3,7 +3,7 @@ import { colorHarmony } from './harmony';
 import { historyScore } from './history';
 import { profileFit } from './profile';
 import { TemplateReasonProvider, type ReasonProvider } from './reasons';
-import { canFillAnyTemplate, COLD_SEASONS, enumerateBaseCandidates, groupByCategory, withSlot } from './templates';
+import { canFillAnyTemplate, COLD_SEASONS, enumerateBaseCandidates, groupByCategory, poolAround, withSlot } from './templates';
 import { outfitKey, type Candidate, type EngineInput, type EngineItem, type ScoreBreakdown, type Suggestion } from './types';
 
 const WEIGHTS = { harmony: 0.4, profile: 0.3, history: 0.3 } as const;
@@ -70,10 +70,17 @@ export interface EngineResult {
  * Rules-first outfit suggestions: filter by season / occasion / dress code (relaxing when the closet is
  * small), enumerate templates, score (harmony + profile fit + wear history), layer outerwear when it is
  * cold and an accessory when it helps, then return the best distinct outfits with a one-line reason.
+ * With `anchorId` every outfit contains that item: the filters apply to the pieces around it, never to the item itself.
  */
 export function suggestOutfits(input: EngineInput, reasons: ReasonProvider = new TemplateReasonProvider()): EngineResult {
   const count = input.count ?? 3;
-  const { items, relaxation } = filterWithRelaxation(input.items, { occasion: input.occasion, dressCode: input.profile.dressCode, season: input.season }, canFillAnyTemplate);
+  const anchor = input.items.find((i) => i.id === input.anchorId);
+  const pool = (items: EngineItem[]) => (anchor ? poolAround(anchor, items) : items);
+  const filtered = filterWithRelaxation(input.items, { occasion: input.occasion, dressCode: input.profile.dressCode, season: input.season }, (items) =>
+    canFillAnyTemplate(pool(items)),
+  );
+  const { relaxation } = filtered;
+  const items = pool(filtered.items);
   if (!canFillAnyTemplate(items)) return { suggestions: [], relaxation };
 
   const rotated = rotate(items, input);
@@ -84,10 +91,15 @@ export function suggestOutfits(input: EngineInput, reasons: ReasonProvider = new
   const base = enumerateBaseCandidates(rotated).map(scored).sort(byTotal).slice(0, BASE_KEEP);
 
   const by = groupByCategory(rotated);
-  const extended = base.map(({ c }) => {
+  // An anchor that is not a required slot (a coat, a bag) is part of every candidate from the start.
+  const extraSlot = anchor?.category === 'outerwear' || anchor?.category === 'accessory' ? anchor.category : null;
+  const extended = base.map(({ c: core }) => {
+    const c = anchor && extraSlot ? withSlot(core, extraSlot, anchor) : core;
     let best = c;
     let bestScore = scoreCandidate(c, input).total;
-    if (by.outerwear.length && COLD_SEASONS.has(input.season)) {
+    if (extraSlot === 'outerwear') {
+      // The anchor is the layer, whatever the season.
+    } else if (by.outerwear.length && COLD_SEASONS.has(input.season)) {
       // Cold: outerwear is mandatory, take the best-scoring one.
       let top: { c: Candidate; t: number } | null = null;
       for (const o of by.outerwear) {
@@ -110,7 +122,7 @@ export function suggestOutfits(input: EngineInput, reasons: ReasonProvider = new
         }
       }
     }
-    for (const a of by.accessory) {
+    for (const a of extraSlot === 'accessory' ? [] : by.accessory) {
       const next = withSlot(best, 'accessory', a);
       const t = scoreCandidate(next, input).total;
       if (t >= bestScore) {

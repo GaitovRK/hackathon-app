@@ -22,6 +22,9 @@ export const SLOT_CATEGORY: Record<OutfitSlot, ItemCategory> = {
   accessory: 'accessory',
 };
 
+/** Categories that belong to a single template: an anchor from one of them decides the template. */
+const ONE_TEMPLATE = new Set<ItemCategory>(['top', 'bottom', 'dress']);
+
 export const COLD_SEASONS = new Set<Season>(['autumn', 'winter']);
 
 export type ByCategory = Record<ItemCategory, EngineItem[]>;
@@ -36,6 +39,30 @@ export function groupByCategory(items: EngineItem[]): ByCategory {
 export function canFillAnyTemplate(items: EngineItem[]): boolean {
   const by = groupByCategory(items);
   return TEMPLATES.some((t) => t.required.every((slot) => by[SLOT_CATEGORY[slot]].length > 0));
+}
+
+/**
+ * The pool for outfits built around `anchor`: it is the only item of its category, and the templates it cannot be part of
+ * lose their pieces (a top or bottom rules out dresses, a dress rules out tops and bottoms).
+ */
+export function poolAround(anchor: EngineItem, items: EngineItem[]): EngineItem[] {
+  const excluded = new Set<ItemCategory>([anchor.category]);
+  if (anchor.category === 'dress') excluded.add('top').add('bottom');
+  if (anchor.category === 'top' || anchor.category === 'bottom') excluded.add('dress');
+  return [anchor, ...items.filter((i) => !excluded.has(i.category))];
+}
+
+/**
+ * The categories the closet still needs before `anchor` can be styled; empty when it can be. The dress template only
+ * counts when there is a dress already, so nobody is told to buy a dress to wear their shoes.
+ */
+export function missingAround(anchor: EngineItem, items: EngineItem[]): ItemCategory[] {
+  const by = groupByCategory(poolAround(anchor, items));
+  const lists = TEMPLATES.map((t) => t.required.map((slot) => SLOT_CATEGORY[slot]))
+    .filter((required) => !ONE_TEMPLATE.has(anchor.category) || required.includes(anchor.category))
+    .map((required) => required.filter((c) => by[c].length === 0))
+    .filter((missing) => !missing.includes('dress'));
+  return lists.sort((a, b) => a.length - b.length)[0] ?? [];
 }
 
 /** Every base combination (required slots only) for every template. `perSlotCap` keeps the product bounded. */
