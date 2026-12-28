@@ -26,14 +26,18 @@ export const MODELS: Record<string, ModelDef> = {
       })
       .strict(),
   },
-  /** Vision LLM used to auto-tag a garment photo: `{ prompt, model, image_urls }` → `{ output: string }`. */
+  /**
+   * Vision LLM used to auto-tag a garment photo: `{ prompt, model, image_urls }` → `{ output: string }`. fal passes `model`
+   * to OpenRouter, which retires models (Gemini 2.5 Flash-Lite is reported gone there since 2026-10-20, see #46). When photos
+   * suddenly come back untagged, check first that this model still exists.
+   */
   'vision-tagger': {
     endpoint: 'openrouter/router/vision',
     input: z
       .object({
         prompt: z.string().min(1).max(4000),
         system_prompt: z.string().max(1000).optional(),
-        model: z.enum(['google/gemini-2.5-flash-lite', 'google/gemini-2.5-flash']),
+        model: z.enum(['google/gemini-3.1-flash-lite']),
         image_urls: z.array(z.string().url()).min(1).max(1),
         temperature: z.number().min(0).max(1).optional(),
         max_tokens: z.number().int().min(1).max(2000).optional(),

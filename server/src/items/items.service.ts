@@ -3,6 +3,7 @@ import type { Item } from '@prisma/client';
 import { z } from 'zod';
 import { QuotaService } from '../billing/quota.service';
 import { FalService } from '../fal/fal.service';
+import { describeFalError } from '../fal/errors';
 import { getModel } from '../fal/models';
 import { PrismaService } from '../prisma/prisma.service';
 import { getStarterItem } from '../starter-catalog/catalog';
@@ -26,6 +27,9 @@ export interface PhotoItemResult {
 const cutoutResultSchema = z.object({ image: z.object({ url: z.string().url() }) });
 const visionResultSchema = z.object({ output: z.string() });
 const editResultSchema = z.object({ images: z.array(z.object({ url: z.string().url() })).min(1) });
+
+/** OpenRouter model id; must be listed under `vision-tagger` in `fal/models.ts`. */
+const TAGGING_MODEL = 'google/gemini-3.1-flash-lite';
 
 /** Per-call fal timeouts; the whole request has to stay well under the phone's ~60 s network timeout. */
 const TAGGING_TIMEOUT_MS = 15_000;
@@ -182,15 +186,17 @@ export class ItemsService {
       const input = vision.input.parse({
         prompt: TAGGING_PROMPT,
         system_prompt: TAGGING_SYSTEM_PROMPT,
-        model: 'google/gemini-2.5-flash-lite',
+        model: TAGGING_MODEL,
         image_urls: [imageUrl],
         temperature: 0,
         max_tokens: 1200,
       });
       const result = await this.fal.run(vision.endpoint, input, TAGGING_TIMEOUT_MS);
-      return parsePhotoGarments(visionResultSchema.parse(result).output);
+      const parsed = parsePhotoGarments(visionResultSchema.parse(result).output);
+      if (!parsed.tagged) this.logger.warn(`photo tagging unusable for sourcePhoto ${sourcePhotoId} (model ${TAGGING_MODEL}, ${parsed.reason})`);
+      return parsed;
     } catch (e) {
-      this.logger.warn(`photo tagging failed for sourcePhoto ${sourcePhotoId} (${(e as Error).name})`);
+      this.logger.warn(`photo tagging failed for sourcePhoto ${sourcePhotoId} (model ${TAGGING_MODEL}, ${describeFalError(e)})`);
       return parsePhotoGarments(null);
     }
   }
