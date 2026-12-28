@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { ButtonPrimary } from "@/components/Buttons/ButtonPrimary";
 import { ButtonVolt } from "@/components/Buttons/ButtonSecondary";
 import { Icon } from "@/components/Icons/Icon";
@@ -10,6 +10,7 @@ import { MissingPieces } from "@/components/Ideas/MissingPieces";
 import { Screen } from "@/components/Layout/Screen";
 import { FlowHeader } from "@/components/Outfit/FlowHeader";
 import { StatusMessage } from "@/components/Status/StatusMessage";
+import { useContentWidth } from "@/hooks/layout/useGridColumns";
 import { useProPaywall } from "@/hooks/purchases/useProPaywall";
 import { t, type MessageKey } from "@/i18n/t";
 import { openAddItems, openAddPhoto } from "@/services/navigation/routes";
@@ -21,7 +22,7 @@ import { useTheme } from "@/theme/useTheme";
 /** Ideas grid (board 06): like several, "Save N liked"; locked grey cards + "Unlock N more" open the RevenueCat paywall. After "Style this" every idea is built around one garment. */
 export default function IdeasScreen() {
   const { colors, radius, spacing, fontSize, fontFamily } = useTheme();
-  const { width } = useWindowDimensions();
+  const contentWidth = useContentWidth();
   const dispatch = useAppDispatch();
   const { brief, result, selected, savedIds } = useAppSelector((s) => s.ideas);
   const [save, saveState] = useSaveIdeasMutation();
@@ -136,7 +137,7 @@ export default function IdeasScreen() {
         ideas={result.ideas}
         locked={result.locked}
         selected={selected}
-        width={width - spacing.lg * 2}
+        width={contentWidth}
         onToggle={(key) => dispatch(ideaToggled(key))}
         onOpen={(key) => router.push(`/outfit/${key}`)}
         onUnlock={() => void unlock()}

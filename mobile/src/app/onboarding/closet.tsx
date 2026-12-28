@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { ButtonPrimary } from "@/components/Buttons/ButtonPrimary";
 import { IconButton } from "@/components/Buttons/IconButton";
 import { ChipRow } from "@/components/Chips/ChipRow";
@@ -9,6 +9,7 @@ import { ItemTile } from "@/components/Items/ItemTile";
 import { Screen } from "@/components/Layout/Screen";
 import { ProgressBar } from "@/components/Status/SegmentedProgress";
 import { StatusMessage } from "@/components/Status/StatusMessage";
+import { useColumnWidth } from "@/hooks/layout/useGridColumns";
 import { useFinishOnboarding } from "@/hooks/onboarding/useFinishOnboarding";
 import { useStarterPicker } from "@/hooks/onboarding/useStarterPicker";
 import { t, type MessageKey } from "@/i18n/t";
@@ -25,14 +26,13 @@ type Filter = "all" | ItemCategory;
  */
 export default function StarterClosetScreen() {
   const { colors, spacing, fontSize, fontFamily } = useTheme();
-  const { width } = useWindowDimensions();
   const { mode } = useLocalSearchParams<{ mode?: string }>();
   const adding = mode === "add";
   const picker = useStarterPicker({ preselect: !adding });
   const finish = useFinishOnboarding(adding ? "add" : "onboard");
   const [filter, setFilter] = useState<Filter>("all");
   const gap = spacing.sm + 2;
-  const tileSize = Math.floor((width - spacing.gutter * 2 - gap * (COLUMNS - 1)) / COLUMNS);
+  const tileSize = useColumnWidth(COLUMNS, gap);
   const filterOptions = [{ value: "all" as Filter, label: t("onboarding.filterAll") }, ...picker.groups.map((g) => ({ value: g.category as Filter, label: t(`category.${g.category}` as MessageKey) }))];
   const items = picker.groups.filter((g) => filter === "all" || g.category === filter).flatMap((g) => g.items);
   const count = picker.selected.length;

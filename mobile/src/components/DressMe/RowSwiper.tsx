@@ -39,7 +39,7 @@ export function RowSwiper({ label, items, index, pinned, onIndexChange, onToggle
 
   return (
     <View testID={testID} style={{ gap: spacing.xs }}>
-      <View style={[styles.between, { paddingHorizontal: spacing.lg }]}>
+      <View style={[styles.between, { paddingHorizontal: spacing.gutter }]}>
         <Text style={{ color: colors.muted, fontSize: fontSize.xs, fontFamily: fontFamily.bodySemibold }}>
           {label} <Text style={{ color: colors.borderSoft }}>· {items.length}</Text>
         </Text>

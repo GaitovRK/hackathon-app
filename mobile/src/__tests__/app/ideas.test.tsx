@@ -1,9 +1,11 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { router } from "expo-router";
+import { Dimensions, StyleSheet } from "react-native";
 import { Provider } from "react-redux";
 import IdeasScreen from "@/app/ideas";
 import { mockIdeas, mockItems } from "@/dev/previews";
 import type { IdeasRequest, IdeasResponse, Item } from "@/services/api/types";
+import { spacing } from "@/theme/tokens";
 import { makeStore, type AppStore } from "@/store";
 import { api } from "@/store/api";
 import { ideasReceived } from "@/store/ideasSlice";
@@ -51,6 +53,13 @@ describe("IdeasScreen", () => {
     await renderIdeas(brief, full);
     expect(screen.getByTestId("ideas-brief")).toBeTruthy();
     expect(screen.queryByTestId("ideas-anchor")).toBeNull();
+  });
+
+  it("fits two cards side by side between the page gutters", async () => {
+    await renderIdeas(brief, full);
+    const { width } = StyleSheet.flatten(screen.getByTestId(`idea-${mockIdeas[0].key}`).parent!.props.style);
+    const { gap } = StyleSheet.flatten(screen.getByTestId("ideas-grid").props.style);
+    expect(width * 2 + gap).toBeLessThanOrEqual(Dimensions.get("window").width - spacing.gutter * 2);
   });
 
   it("shows the garment the ideas are built around instead of the brief", async () => {

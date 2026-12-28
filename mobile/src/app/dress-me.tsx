@@ -100,7 +100,7 @@ export default function DressMeScreen() {
       ) : null}
 
       {canDress ? (
-        <View style={{ marginHorizontal: -spacing.lg, gap: spacing.md }}>
+        <View style={{ marginHorizontal: -spacing.gutter, gap: spacing.md }}>
           {categories.map((c) => (
             <RowSwiper
               key={c}

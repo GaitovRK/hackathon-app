@@ -44,7 +44,7 @@ export function ClosetView({ items, itemCount, itemLimit, toCheckCount, onOpenIt
   return (
     <View style={{ gap: spacing.lg }}>
       <View style={styles.header}>
-        <Text accessibilityRole="header" style={displayStyle(fontSize.display - 4, colors.foreground)}>
+        <Text accessibilityRole="header" style={[displayStyle(fontSize.display - 4, colors.foreground), styles.title]}>
           {t("closet.title")}
         </Text>
         {itemLimit !== undefined ? <ClosetMeter count={itemCount} limit={itemLimit} /> : null}
@@ -92,7 +92,8 @@ export function ClosetView({ items, itemCount, itemLimit, toCheckCount, onOpenIt
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end" },
+  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" },
+  title: { flexShrink: 1 },
   between: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", minHeight: 32 },
   row: { flexDirection: "row", alignItems: "center" },
 });
