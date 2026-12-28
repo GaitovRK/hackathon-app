@@ -1,4 +1,4 @@
-import { buildFlatLayPrompt, DEFAULT_PHOTO_GARMENT, DEFAULT_PHOTO_TAGS, extractJsonObject, parsePhotoGarments } from './photo-tags';
+import { buildFlatLayPrompt, DEFAULT_PHOTO_GARMENT, DEFAULT_PHOTO_TAGS, extractJson, parsePhotoGarments } from './photo-tags';
 
 const shirt = {
   category: 'top',
@@ -111,12 +111,22 @@ describe('parsePhotoGarments', () => {
   });
 
   it.each([
-    ['old single-object shape', shirt, 'invalid_shape'],
+    ['an object that is no garment', { error: 'busy' }, 'invalid_shape'],
     ['garments that are not objects', { garments: ['shirt'] }, 'invalid_shape'],
     ['not JSON', 'no json here', 'invalid_json'],
     ['null', null, 'invalid_shape'],
   ])('falls back to one default garment with tagged:false on %s', (_label, input, reason) => {
     expect(parsePhotoGarments(input)).toEqual({ tagged: false, garments: [DEFAULT_PHOTO_GARMENT], reason });
+  });
+
+  it.each([
+    ['one garment without the wrapper', shirt],
+    ['the same as text', JSON.stringify(shirt)],
+    ['a top-level list', [shirt]],
+    ['a top-level list as text with prose', `Here you go: ${JSON.stringify([shirt])}`],
+    ['a stray string in the list', { garments: ['shirt', shirt] }],
+  ])('still reads the garment from %s', (_label, input) => {
+    expect(parsePhotoGarments(input)).toEqual({ tagged: true, garments: [{ ...shirt, secondaryColor: null }] });
   });
 
   it('defaults are a sensible top for all seasons', () => {
@@ -140,8 +150,8 @@ describe('buildFlatLayPrompt', () => {
   });
 });
 
-describe('extractJsonObject', () => {
+describe('extractJson', () => {
   it('throws when there is no object', () => {
-    expect(() => extractJsonObject('[]')).toThrow();
+    expect(() => extractJson('[]')).toThrow();
   });
 });

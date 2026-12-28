@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { matchCategory, matchColor, matchLevel, matchOccasions, matchPattern, matchSeasons, matchText } from './garment-normalize';
+import { matchCategory, matchColor, matchColorInText, matchLevel, matchOccasions, matchPattern, matchSeasons, matchText } from './garment-normalize';
 
 /** Enum values mirrored from prisma/schema.prisma (kept in sync by the e2e tests that create items). */
 export const ITEM_CATEGORIES = ['top', 'bottom', 'dress', 'outerwear', 'shoes', 'accessory'] as const;
@@ -78,13 +78,15 @@ export function buildFlatLayPrompt(description: string): string {
   );
 }
 
-/** Pulls the first JSON object out of a model answer (tolerates ``` fences and prose around it). */
-export function extractJsonObject(text: string): unknown {
+/** Pulls the JSON object, or a top-level list of objects, out of a model answer (tolerates ``` fences and prose around it). */
+export function extractJson(text: string): unknown {
   const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(text);
   const candidate = fenced ? fenced[1] : text;
+  const list = /\[\s*\{[\s\S]*\}\s*\]/.exec(candidate);
   const start = candidate.indexOf('{');
+  if (list && list.index < start) return JSON.parse(list[0]) as unknown;
   const end = candidate.lastIndexOf('}');
-  if (start < 0 || end <= start) throw new Error('No JSON object in model output');
+  if (start < 0 || end <= start) throw new Error('No JSON in model output');
   return JSON.parse(candidate.slice(start, end + 1)) as unknown;
 }
 
@@ -108,7 +110,7 @@ function readGarment(raw: Record<string, unknown>): { garment: PhotoGarment; cat
   const category = matchCategory(raw.category) ?? matchCategory(raw.subcategory) ?? matchCategory(raw.name);
   const subcategory = matchText(raw.subcategory, 40);
   const name = matchText(raw.name, 80) ?? subcategory ?? d.name;
-  const primaryColor = matchColor(raw.primaryColor) ?? matchColor(raw.name) ?? matchColor(raw.description) ?? d.primaryColor;
+  const primaryColor = matchColor(raw.primaryColor) ?? matchColorInText(raw.name) ?? matchColorInText(raw.description) ?? d.primaryColor;
   const secondaryColor = matchColor(raw.secondaryColor);
   const seasons = matchSeasons(raw.seasons);
   const occasions = matchOccasions(raw.occasions);
@@ -130,6 +132,16 @@ function readGarment(raw: Record<string, unknown>): { garment: PhotoGarment; cat
   };
 }
 
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Models sometimes drop the `garments` wrapper, or slip a plain string into the list; the garments themselves are fine. */
+function withWrapper(raw: unknown): unknown {
+  const garments = Array.isArray(raw) ? raw : isRecord(raw) && !('garments' in raw) && ('category' in raw || 'name' in raw) ? [raw] : isRecord(raw) ? raw.garments : raw;
+  if (!Array.isArray(garments)) return raw;
+  const objects = garments.filter(isRecord);
+  return { garments: objects.length ? objects : garments };
+}
+
 /**
  * Reads a vision model answer `{ garments: [...] }`; keeps at most MAX_GARMENTS_PER_PHOTO. An answer that is not JSON or
  * has no garment list falls back to one DEFAULT_PHOTO_GARMENT; a single odd tag only loses that tag.
@@ -137,11 +149,11 @@ function readGarment(raw: Record<string, unknown>): { garment: PhotoGarment; cat
 export function parsePhotoGarments(output: unknown): ParsedPhotoGarments {
   let raw: unknown;
   try {
-    raw = typeof output === 'string' ? extractJsonObject(output) : output;
+    raw = typeof output === 'string' ? extractJson(output) : output;
   } catch {
     return untagged('invalid_json');
   }
-  const parsed = photoGarmentsSchema.safeParse(raw);
+  const parsed = photoGarmentsSchema.safeParse(withWrapper(raw));
   if (!parsed.success) return untagged('invalid_shape');
   const read = parsed.data.garments.slice(0, MAX_GARMENTS_PER_PHOTO).map(readGarment);
   const garments = read.map((r) => r.garment);

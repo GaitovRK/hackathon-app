@@ -44,11 +44,14 @@ const COLOR_WORDS = lookup<Color>({
   cream: 'cream, ivory, ecru, eggshell, off white, offwhite',
 });
 
+/** Our own color names only, for free text: a "rose print" or "gold buttons" is not the garment's color. */
+const PLAIN_COLOR_WORDS = new Map<string, Color>([...new Set(COLOR_WORDS.values())].map((c): [string, Color] => [c.replace('_', ' '), c]).concat([['gray', 'grey']]));
+
 const CATEGORY_WORDS = lookup<Category>({
-  top: 'top, tops, shirt, tshirt, tee, blouse, shell, sweater, jumper, pullover, knit, knitwear, crewneck, turtleneck, hoodie, sweatshirt, cardigan, polo, tank, camisole, bodysuit, breton',
+  top: 'top, tops, shirt, tshirt, tee, blouse, shell, sweater, jumper, pullover, knit, knitwear, crewneck, turtleneck, hoodie, sweatshirt, cardigan, polo, tank, camisole, bodysuit, breton, vest',
   bottom: 'bottom, bottoms, pants, trousers, jeans, chinos, slacks, skirt, shorts, leggings, joggers, sweatpants, culottes',
   dress: 'dress, dresses, gown, sundress, jumpsuit, romper',
-  outerwear: 'outerwear, jacket, coat, overcoat, blazer, trench, parka, windbreaker, raincoat, puffer, gilet, waistcoat, bomber',
+  outerwear: 'outerwear, jacket, coat, overcoat, blazer, trench, parka, windbreaker, raincoat, puffer, gilet, waistcoat, bomber, suit',
   shoes: 'shoe, shoes, footwear, sneaker, sneakers, trainers, boot, boots, heels, pumps, loafers, sandals, flats, oxfords, mules, slippers',
   accessory: 'accessory, accessories, bag, handbag, tote, backpack, purse, clutch, scarf, hat, cap, beanie, belt, watch, gloves, tie, sunglasses, jewelry, jewellery, necklace, socks, tights',
 });
@@ -74,24 +77,39 @@ const OCCASION_WORDS = lookup<OccasionTag>({
 });
 
 /** The first color named in a text; "dark blue" beats "blue" because it starts earlier, longer phrases win a tie. */
-export function matchColor(value: unknown): Color | null {
+const firstColor = (value: unknown, map: Map<string, Color>): Color | null => {
   const text = ` ${words(value)} `;
   let best: { at: number; length: number; color: Color } | null = null;
-  for (const [phrase, color] of COLOR_WORDS) {
+  for (const [phrase, color] of map) {
     const at = text.indexOf(` ${phrase} `);
     if (at >= 0 && (!best || at < best.at || (at === best.at && phrase.length > best.length))) best = { at, length: phrase.length, color };
   }
   return best?.color ?? null;
-}
+};
+export const matchColor = (value: unknown): Color | null => firstColor(value, COLOR_WORDS);
+/** The same for a name or description, where only our own color names are safe to read. */
+export const matchColorInText = (value: unknown): Color | null => firstColor(value, PLAIN_COLOR_WORDS);
 
-/** The last garment word decides, as in English: "shirt dress" is a dress, "dress shirt" is a top. */
+/** Details that contain a garment word but name none ("cap sleeve", "boot cut", "tie-dye"). */
+const DETAILS = /\b(cap sleeved?|boot cut|tie (?:dyed?|neck|waist|front))\b/g;
+
+/** The category of one word, singular or plural ("jackets", "watches"). */
+const garmentWord = (w: string): Category | undefined => CATEGORY_WORDS.get(w) ?? CATEGORY_WORDS.get(w.replace(/s$/, '')) ?? CATEGORY_WORDS.get(w.replace(/es$/, ''));
+
+/**
+ * The last garment word decides, as in English: "shirt dress" is a dress, "dress shirt" is a top. Whatever follows
+ * "with", "and", a comma or a bracket is an extra ("Shirt with tie").
+ */
 export function matchCategory(value: unknown): Category | null {
-  const text = words(value).replace(/\bt shirt\b/g, 'tshirt');
+  if (typeof value !== 'string') return null;
+  const text = words(value.split(/\bwith\b|\band\b|[&+,(]/i)[0])
+    .replace(/\bt shirt/g, 'tshirt')
+    .replace(DETAILS, ' ');
   return (
     text
       .split(' ')
       .reverse()
-      .map((w) => CATEGORY_WORDS.get(w))
+      .map(garmentWord)
       .find((c) => c !== undefined) ?? null
   );
 }
@@ -102,10 +120,15 @@ export const matchPattern = (value: unknown): PatternTag | null =>
     .map((w) => PATTERN_WORDS.get(w))
     .find((p) => p !== undefined) ?? null;
 
-/** A list (or one comma-separated string) of tags; unknown entries are dropped, duplicates removed. */
+/**
+ * A list (or one string) of tags; unknown entries are dropped, duplicates removed. "Autumn/Winter" is two entries, and an
+ * entry we don't know as a whole is read by its first known word ("smart casual").
+ */
 const matchList = <T extends string>(value: unknown, map: Map<string, T>): T[] => {
-  const list: unknown[] = Array.isArray(value) ? value : typeof value === 'string' ? value.split(',') : [];
-  return [...new Set(list.map((v) => map.get(words(v))).filter((v): v is T => v !== undefined))];
+  const list: unknown[] = Array.isArray(value) ? value : [value];
+  const entries = list.flatMap((v) => (typeof v === 'string' ? v.split(/[,/&]|\band\b/i).map(words) : []));
+  const read = (entry: string) => map.get(entry) ?? entry.split(' ').map((w) => map.get(w)).find((tag) => tag !== undefined);
+  return [...new Set(entries.map(read).filter((v): v is T => v !== undefined))];
 };
 export const matchSeasons = (value: unknown): SeasonTag[] => matchList(value, SEASON_WORDS);
 export const matchOccasions = (value: unknown): OccasionTag[] => matchList(value, OCCASION_WORDS);

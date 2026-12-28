@@ -189,7 +189,7 @@ export class ItemsService {
         model: TAGGING_MODEL,
         image_urls: [imageUrl],
         temperature: 0,
-        max_tokens: 1200,
+        max_tokens: 2000,
       });
       const result = await this.fal.run(vision.endpoint, input, TAGGING_TIMEOUT_MS);
       const parsed = parsePhotoGarments(visionResultSchema.parse(result).output);
